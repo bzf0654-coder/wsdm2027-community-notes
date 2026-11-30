@@ -3,13 +3,14 @@ import os
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from typing import List
+
+import dotenv
 
 from cnapi.get_api_eligible_posts import get_posts_eligible_for_notes
 from cnapi.submit_note import submit_note
-from data_models import NoteResult, Post, PostWithContext
-import dotenv
+from data_models import NoteResult, PostWithContext
 from note_writer.write_note import research_post_and_write_note
 
 
@@ -32,19 +33,21 @@ def _worker(
     post_with_context: PostWithContext,
     dry_run: bool = False,
     test_mode: bool = True,
-):
+) -> str:
     """
     Fetch and try to write and submit a note for one post.
     If `dry_run` is True, do not submit notes to the API, just print them to the console.
     """
     note_result: NoteResult = research_post_and_write_note(post_with_context)
+    outcome = "drafted" if note_result.note else "skipped"
 
-    log_strings: List[str] = ["-" * 20, f"Post: {post_with_context.post.post_id}", "-" * 20]
+    log_strings: list[str] = ["-" * 20, f"Post: {post_with_context.post.post_id}", "-" * 20]
     if note_result.context_description is not None:
         log_strings.append(
             f"\n*POST TEXT AND ANY QUOTED OR REPLIED-TO POST:*\n{note_result.context_description}\n"
         )
     if note_result.error is not None:
+        outcome = "research_error"
         log_strings.append(f"\n*ERROR:* {note_result.error}")
     if note_result.refusal:
         log_strings.append(f"\n*REFUSAL:* {note_result.refusal}")
@@ -61,14 +64,20 @@ def _worker(
                 test_mode=test_mode,
                 verbose_if_failed=False,
             )
-            note_id = response["data"]["id"]
+            data = response["data"]
+            note_id = data.get("id") or data.get("note_id")
+            if not note_id:
+                raise ValueError("X did not return the submitted note ID")
+            outcome = "submitted"
             log_strings.append(f"\n*SUCCESSFULLY SUBMITTED NOTE*\nNote ID: {note_id}\n")
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - Keep processing the remaining posts.
+            outcome = "submission_error"
             log_strings.append(
                 "\n*ERROR SUBMITTING NOTE* (if it says a note already exists, we already wrote a note "
                 f"on this post; moving on):\n{_xurl_error_details(e)}\n"
             )
     print("".join(log_strings) + "\n")
+    return outcome
 
 
 def main(
@@ -76,7 +85,7 @@ def main(
     dry_run: bool = False,
     concurrency: int = 1,
     test_mode: bool = True,
-):
+) -> Counter[str]:
     """
     Get up to `num_posts` recent posts eligible for notes and write notes for them.
     If `dry_run` is True, do not submit notes to the API, just print them to the console.
@@ -84,7 +93,7 @@ def main(
 
     print(f"Getting up to {num_posts} recent posts eligible for notes (test_mode={test_mode})")
     try:
-        eligible_posts: List[PostWithContext] = get_posts_eligible_for_notes(
+        eligible_posts: list[PostWithContext] = get_posts_eligible_for_notes(
             max_results=num_posts, test_mode=test_mode
         )
     except subprocess.CalledProcessError as e:
@@ -101,19 +110,18 @@ def main(
     )
     if len(eligible_posts) == 0:
         print("No posts to process.")
-        return
+        return Counter()
 
     if concurrency > 1:
         with ThreadPoolExecutor(max_workers=concurrency) as executor:
             futures = [
                 executor.submit(_worker, post, dry_run, test_mode) for post in eligible_posts
             ]
-            for future in futures:
-                future.result()
+            results = Counter(future.result() for future in futures)
     else:
-        for post in eligible_posts:
-            _worker(post, dry_run, test_mode)
+        results = Counter(_worker(post, dry_run, test_mode) for post in eligible_posts)
     print("Done.")
+    return results
 
 
 if __name__ == "__main__":

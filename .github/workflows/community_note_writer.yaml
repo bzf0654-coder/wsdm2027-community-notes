@@ -6,19 +6,20 @@ on:
     inputs:
       num_posts:
         description: "Number of posts to process"
-        default: "10"
+        type: string
+        default: "5"
       concurrency:
         description: "Number of posts to process at a time"
+        type: string
         default: "1"
       dry_run:
         description: "Write notes but do not submit them"
         type: boolean
+        default: true
+      scores_only:
+        description: "Read qualification scores without generating or submitting notes"
+        type: boolean
         default: false
-
-  # Uncomment the two lines below to run on a schedule. This example runs every 6 hours (UTC).
-  # Every run costs X API and xAI credits, so pick a schedule you can afford.
-  #schedule:
-  #  - cron: "0 */6 * * *"
 
 # Never run two copies of the writer at the same time
 concurrency:
@@ -52,18 +53,18 @@ jobs:
           X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
           X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
 
-      - name: Run the writer
+      - name: Run qualification
         run: |
-          ARGS="--num-posts ${NUM_POSTS} --concurrency ${CONCURRENCY}"
-          if [ "${DRY_RUN}" = "true" ]; then ARGS="$ARGS --dry-run"; fi
-          uv run src/main.py $ARGS
+          args=(--num-posts "$NUM_POSTS" --concurrency "$CONCURRENCY")
+          if [[ "$SCORES_ONLY" == "true" ]]; then
+            args+=(--scores-only)
+          elif [[ "$DRY_RUN" == "false" ]]; then
+            args+=(--submit-test-notes)
+          fi
+          uv run src/qualification.py "${args[@]}"
         env:
-          # Scheduled runs have no inputs, so they use the defaults after ||
-          NUM_POSTS: ${{ inputs.num_posts || '10' }}
+          NUM_POSTS: ${{ inputs.num_posts || '5' }}
           CONCURRENCY: ${{ inputs.concurrency || '1' }}
-          DRY_RUN: ${{ inputs.dry_run || false }}
-          # Secret, stored under Settings > Secrets and variables > Actions > Secrets
+          DRY_RUN: ${{ inputs.dry_run }}
+          SCORES_ONLY: ${{ inputs.scores_only }}
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
-          # Variable, stored under Settings > Secrets and variables > Actions > Variables.
-          # Leave it unset (or "true") until X admits your writer, then set it to "false".
-          TEST_MODE: ${{ vars.TEST_MODE || 'true' }}
