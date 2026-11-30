@@ -39,20 +39,6 @@ jobs:
       - name: Install the project
         run: uv sync --locked
 
-      - name: Install xurl
-        run: |
-          curl -fsSL https://raw.githubusercontent.com/xdevplatform/xurl/main/install.sh | bash
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-
-      - name: Log in to xurl with OAuth 1.0a
-        run: xurl auth oauth1 --consumer-key "$X_API_KEY" --consumer-secret "$X_API_KEY_SECRET" --access-token "$X_ACCESS_TOKEN" --token-secret "$X_ACCESS_TOKEN_SECRET"
-        # Stored under Settings > Secrets and variables > Actions > Secrets
-        env:
-          X_API_KEY: ${{ secrets.X_API_KEY }}
-          X_API_KEY_SECRET: ${{ secrets.X_API_KEY_SECRET }}
-          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
-          X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
-
       - name: Run qualification
         run: |
           args=(--num-posts "$NUM_POSTS" --concurrency "$CONCURRENCY")
@@ -68,3 +54,7 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
           SCORES_ONLY: ${{ inputs.scores_only }}
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+          X_API_KEY: ${{ secrets.X_API_KEY }}
+          X_API_KEY_SECRET: ${{ secrets.X_API_KEY_SECRET }}
+          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+          X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}

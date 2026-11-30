@@ -10,6 +10,7 @@ import dotenv
 
 from cnapi.get_api_eligible_posts import get_posts_eligible_for_notes
 from cnapi.submit_note import submit_note
+from cnapi.x_api import XApiError, has_oauth_credentials
 from data_models import NoteResult, PostWithContext
 from note_writer.write_note import research_post_and_write_note
 
@@ -25,7 +26,7 @@ def _check_setup() -> None:
     """Fail early, with a clear message, on the most common setup problems."""
     if not os.getenv("XAI_API_KEY"):
         sys.exit("XAI_API_KEY is not set. Copy .env.example to .env and fill in your xAI API key.")
-    if shutil.which("xurl") is None:
+    if not has_oauth_credentials() and shutil.which("xurl") is None:
         sys.exit("xurl is not installed, or its folder is not on your PATH. See step A.1 of the README.")
 
 
@@ -96,7 +97,7 @@ def main(
         eligible_posts: list[PostWithContext] = get_posts_eligible_for_notes(
             max_results=num_posts, test_mode=test_mode
         )
-    except subprocess.CalledProcessError as e:
+    except (subprocess.CalledProcessError, XApiError) as e:
         sys.exit(
             "Could not fetch posts eligible for notes. The X API said:\n"
             f"{_xurl_error_details(e)}\n\n"

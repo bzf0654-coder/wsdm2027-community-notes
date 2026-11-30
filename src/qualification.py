@@ -10,6 +10,7 @@ from io import StringIO
 import dotenv
 
 from check_scores import _evaluation_outcomes, get_all_test_notes_written
+from cnapi.x_api import ERROR_REASONS, XApiError, has_oauth_credentials
 from main import _check_setup, _xurl_error_details
 from main import main as run_writer
 
@@ -19,7 +20,12 @@ def _http_status(details: str) -> str:
         r'(?i)(?:error making request:\s*|"status"\s*:\s*|HTTP\s+)([45]\d{2})\b',
         details,
     )
-    return f"HTTP {match[1]}" if match else "HTTP status unavailable"
+    if not match:
+        return "HTTP status unavailable"
+    reason = next(
+        (reason for reason in ERROR_REASONS if f"[{reason}]" in details), None
+    )
+    return f"HTTP {match[1]} [{reason}]" if reason else f"HTTP {match[1]}"
 
 
 def _print_scores(notes: list[dict]) -> None:
@@ -57,6 +63,10 @@ def main() -> int:
             "Provide 1 to 100 posts and concurrency between 1 and the post count."
         )
 
+    if not has_oauth_credentials():
+        print("The runner is missing at least one of its four X OAuth secrets.")
+        return 1
+
     errors = StringIO()
     try:
         with redirect_stdout(errors), redirect_stderr(errors):
@@ -80,7 +90,7 @@ def main() -> int:
         else:
             print(f"X eligible-post request failed ({_http_status(message)}).")
         return 1
-    except subprocess.CalledProcessError as exc:
+    except (subprocess.CalledProcessError, XApiError) as exc:
         print(f"X scores request failed ({_http_status(_xurl_error_details(exc))}).")
         return 1
     except Exception:  # noqa: BLE001 - Exception details can include private feed data.

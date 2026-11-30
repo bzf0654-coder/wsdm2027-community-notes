@@ -1,7 +1,6 @@
-import json
 from typing import Any, Dict
 
-from .xurl_util import run_xurl
+from .x_api import request_x
 
 from data_models import ProposedMisleadingNote
 
@@ -26,13 +25,6 @@ def submit_note(
         },
     }
 
-    cmd = [
-        "xurl",
-        "-X",
-        "POST",
-        "/2/notes",
-        "-d",
-        json.dumps(payload),
-    ]
-
-    return run_xurl(cmd, verbose_if_failed=verbose_if_failed)
+    return request_x(
+        "/2/notes", method="POST", payload=payload, verbose_if_failed=verbose_if_failed
+    )

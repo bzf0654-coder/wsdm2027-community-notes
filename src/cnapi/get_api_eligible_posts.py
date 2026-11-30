@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Dict, List
 
-from cnapi.xurl_util import run_xurl
+from cnapi.x_api import request_x
 
 from data_models import Media, Post, PostWithContext
 
@@ -26,11 +26,7 @@ def _fetch_posts_eligible_for_notes(
         "&expansions=attachments.media_keys,referenced_tweets.id,referenced_tweets.id.attachments.media_keys"
         "&media.fields=alt_text,duration_ms,height,media_key,preview_image_url,public_metrics,type,url,width,variants"
     )
-    cmd = [
-        "xurl",
-        path,
-    ]
-    return run_xurl(cmd)
+    return request_x(path)
 
 def _parse_individual_post(item: Dict, media_by_key: Dict[str, Dict]) -> Post:
     media_objs: List[Media] = []

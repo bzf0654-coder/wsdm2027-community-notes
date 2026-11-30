@@ -16,7 +16,7 @@ import sys
 from collections import Counter, defaultdict
 from typing import Dict, List
 
-from cnapi.xurl_util import run_xurl
+from cnapi.x_api import XApiError, has_oauth_credentials, request_x
 import dotenv
 
 
@@ -32,7 +32,7 @@ def get_all_test_notes_written() -> List[Dict]:
         )
         if pagination_token:
             path += f"&pagination_token={pagination_token}"
-        resp = run_xurl(["xurl", path])
+        resp = request_x(path)
         notes.extend(resp.get("data", []))
         pagination_token = (resp.get("meta") or {}).get("next_token")
         if not pagination_token:
@@ -72,14 +72,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Show evaluator scores for test-mode notes.")
     parser.add_argument("--json", action="store_true", help="Print the raw notes as JSON")
     args = parser.parse_args()
-    if shutil.which("xurl") is None:
+    if not has_oauth_credentials() and shutil.which("xurl") is None:
         sys.exit("xurl is not installed, or its folder is not on your PATH. See step A.1 of the README.")
     try:
         notes = get_all_test_notes_written()
-    except subprocess.CalledProcessError as e:
+    except (subprocess.CalledProcessError, XApiError) as e:
         sys.exit(
             "Could not fetch your notes. The X API said:\n"
-            + ((e.stdout or "") + (e.stderr or "")).strip()
+            + (str(e) if isinstance(e, XApiError) else ((e.stdout or "") + (e.stderr or "")).strip())
             + "\n\nCheck that xurl is logged in (`xurl auth status`, README step A.1) and that your account is "
             "enrolled as an AI Note Writer (README step 2.2)."
         )
